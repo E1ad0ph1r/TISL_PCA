@@ -1,0 +1,158 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+# data table
+df = pd.read_csv("data_table.csv")
+
+
+# Isolate the trans fat spec. values
+sample_cols = [c for c in df.columns if c.startswith("Trans_Sample")]
+
+X = df[sample_cols].values # spectra matrix
+y = df["Fat"].values # fat percent
+
+print(df)
+
+
+from sklearn.model_selection import train_test_split
+X_train, X_test, Y_train, Y_test = train_test_split(X,y, test_size = 0.2, random_state = 8)
+
+
+# Scale data
+from sklearn.preprocessing import StandardScaler
+scaleStandard = StandardScaler()
+X_train = scaleStandard.fit_transform(X_train)
+X_test = scaleStandard.transform(X_test)
+
+
+from sklearn.decomposition import PCA
+pca1 = PCA()
+X_pca1 = pca1.fit_transform(X_train)
+
+'''
+#variance plots
+plt.bar(range(1,len(pca1.explained_variance_ )+1),pca1.explained_variance_ )
+plt.ylabel('Explained variance')
+plt.xlabel('Components')
+plt.plot(range(1,len(pca1.explained_variance_ )+1),
+        np.cumsum(pca1.explained_variance_),
+        c='red',
+        label="Cumulative Explained Variance")
+plt.legend(loc='upper left')
+plt.show()
+
+plt.plot(pca1.explained_variance_ratio_)
+plt.xlabel('number of components')
+plt.ylabel('cumulative explained variance')
+plt.show()
+'''
+
+# second PCA analysis 95% variance
+pca2 = PCA(0.95)
+X_pca2 = pca2.fit_transform(X_train)
+print(X_pca2.shape)
+
+print(pca2.explained_variance_ratio_)
+
+# second PCA analysis 2 components
+pca2c = PCA(n_components = 2)
+X_pca2c = pca2c.fit_transform(X_train)
+
+
+#Fit PLS Reg.
+from sklearn.cross_decomposition import PLSRegression
+from sklearn.metrics import mean_squared_error
+pls = PLSRegression(n_components=2)
+pls.fit(X_train, Y_train)
+
+
+#Evaluate PLS Reg.
+y_pred = pls.predict(X_test).ravel()
+rmse = np.sqrt(mean_squared_error(Y_test, y_pred))
+print("Test RMSE:", rmse)
+
+
+#Establish the differebt groups
+fat_class = pd.cut(
+    Y_train,
+    bins=[0, 3, 5, np.inf],
+    labels=["low", "medium", "high"]
+)
+
+fat_class_test = pd.cut(
+    Y_test,
+    bins=[0, 3, 5, np.inf],
+    labels=["low", "medium", "high"]
+)
+
+#LDA analysis
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.metrics import accuracy_score
+
+lda = LinearDiscriminantAnalysis(n_components=2)
+
+lda.fit(X_train, fat_class)
+
+y_pred_class = lda.predict(X_test)
+
+
+#Evaluate the accuracy
+acc = accuracy_score(fat_class_test, y_pred_class)
+print("LDA test accuracy:", acc)
+
+
+#Confusion matrix
+from sklearn.metrics import confusion_matrix
+
+cm = confusion_matrix(fat_class_test, y_pred_class,
+                      labels=["low", "medium", "high"])
+print(cm)
+
+
+# Graph PCA (AI)
+plt.figure(1, figsize=(6, 5)) # Initialize Figure 1 FIRST
+
+colors = {"low": "blue", "medium": "green", "high": "red"}
+
+for cls in fat_class.unique():
+    mask = fat_class == cls
+    plt.scatter(
+        X_pca2c[mask, 0],
+        X_pca2c[mask, 1],
+        label=str(cls),
+        alpha=0.7,
+        c=colors.get(cls, "gray")
+    )
+
+plt.xlabel("PC1")
+plt.ylabel("PC2")
+plt.title("PCA of milk Trans_Sample spectra")
+plt.legend() # Added so your labels actually show up!
+plt.tight_layout()
+
+
+# Graph the LDA plot
+plt.figure(2, figsize=(6, 5)) # Initialize Figure 2 FIRST
+
+# Transform training data into LDA space
+X_lda_train = lda.transform(X_train)
+
+for cls in fat_class.unique():
+    mask = fat_class == cls
+    plt.scatter(
+        X_lda_train[mask, 0],
+        X_lda_train[mask, 1],
+        label=str(cls),
+        alpha=0.7,
+        c=colors.get(cls, "gray")
+    )
+
+plt.xlabel("LD1")
+plt.ylabel("LD2")
+plt.title("LDA of milk Trans_Sample spectra")
+plt.legend()
+plt.tight_layout()
+
+# Show both figures at the end
+plt.show()
